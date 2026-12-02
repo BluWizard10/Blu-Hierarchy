@@ -1,3 +1,13 @@
+# [1.15.0]
+- **Added Duplicate Component Grouping**
+  - When a GameObject has more than one Component of the same type, they now collapse into a single icon with a count showing how many more there are.
+  - Hovering over the collapsed icon expands them back to their true positions. Collapses again when not hovering them.
+  - Selected GameObjects stay expanded so that the developer can inspect them carefully.
+  - Enabled by default. Can be turned off by toggling `Tools -> BluWizard LABS -> Enhanced Hierarchy Settings -> Group Duplicate Components`.
+- Updated Component Icons.
+- Fixed an issue with Components being toggleable when the script doesn't support a `Start`, `Update`, or `OnEnable` function.
+- Dropped support for Unity 2019 and 2020.
+
 # [1.14.3]
 - Added icons for new VRC components introduced in VRChat SDK 3.10.6.
 - Added more icons for known BasisVR components. Will add more later!
