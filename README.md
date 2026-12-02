@@ -4,12 +4,13 @@ My own personal editor enhancement system that introduces an improved Hierarchy 
 
 Compared to other systems, this one is intended to match the Editor UI without being too distracting. Less is more, is how I would best put it.
 
-![Demo Image](/Resources/Images/Unity_LgNzeXDKZ5.png)
+![Demo Image](/Resources/Images/Unity_9DYiJIkoWg.png)
 
 # [📦 Add Enhanced Hierarchy System to Creator Companion](https://vpm.bluwizard.net/)
 
 ## Features:
 - Component Icons. Click an Icon to toggle it's Active State On or Off.
+- Duplicate Component Grouping, allowing multiple components of the same type collapse into one icon with a number count. Hovering expands them out to their absolute positions.
 - GameObject ActiveState Toggle Button. Click to toggle the GameObject On or Off.
   - You can also "Drag-to-Toggle" multiple GameObjects at once by holding down the ALT key.
   - Also works when animating!
@@ -20,9 +21,9 @@ Compared to other systems, this one is intended to match the Editor UI without b
 - Alternate Icons with darker color tone if using the Light Theme.
 - Relationship Lines showing an object's connection to it's parent and child objects.
 - Alternating Rows, applying a subtle grayscale tint to every other row like a spreadsheet.
-- Settings Panel located in `Tools -> BluWizard LABS -> Enhanced Hierarchy Settings` to customize how the system should operate. Settings are persistent across Unity Projects.
-- Supports Unity 2019.4 thru Unity 6.5.
-  - *On Unity 6.5 and newer, the New Hierarchy window is currently in preview and is unsupported at this time.*
+- Settings located in `Tools -> BluWizard LABS -> Enhanced Hierarchy Settings` to customize how the system should operate. Settings are persistent across Unity Projects.
+- Supports Unity 2021.3 thru Unity 6000.5.
+  - *On Unity 6000.6 and newer, the New Hierarchy window does not fully function with Enhanced Hierarchy System yet. This will be addressed in the future.*
 
 ## Benefits:
 - No DLLs!
