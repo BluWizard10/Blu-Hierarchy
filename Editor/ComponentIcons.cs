@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 #if VRC_SDK_VRCSDK3 // Prevent breaking script if VRC SDK does not exist in the project.
@@ -27,7 +26,6 @@ namespace BluWizard.Hierarchy
         private static readonly Dictionary<Type, IconEntry> s_IconByType = new Dictionary<Type, IconEntry>();
         private static readonly Dictionary<MonoScript, Texture2D> s_UdonSharpIconByScript = new Dictionary<MonoScript, Texture2D>();
         private static readonly Dictionary<MonoScript, string> s_UdonSharpTooltipByScript = new Dictionary<MonoScript, string>();
-        private static readonly Dictionary<Type, PropertyInfo> s_EnabledPropByType = new Dictionary<Type, PropertyInfo>();
         private static readonly Dictionary<Type, string> s_NicifiedNameByType = new Dictionary<Type, string>();
 
         private static bool s_PbcIconsLoaded;
@@ -38,9 +36,16 @@ namespace BluWizard.Hierarchy
         private static Texture2D s_CsSphereDark, s_CsSphereLight, s_CsBoxDark, s_CsBoxLight;
 
         private static readonly List<Component> s_ComponentBuffer = new List<Component>(16);
+        private static readonly List<Type> s_TypeBuffer = new List<Type>(16);
+        private static readonly List<int> s_GroupFirstBuffer = new List<int>(16);
+        private static readonly List<int> s_GroupExtraBuffer = new List<int>(16);
+        private static readonly List<float> s_CollapsedXBuffer = new List<float>(16);
         private static readonly GUIContent s_ScratchIconContent = new GUIContent();
         private static readonly GUIContent s_ScratchNameContent = new GUIContent();
+        private static readonly GUIContent s_ScratchBadgeContent = new GUIContent();
         private static readonly GUIStyle s_IconOnlyStyle = new GUIStyle { imagePosition = ImagePosition.ImageOnly };
+        private static readonly string[] s_BadgeTextCache = new string[32];
+        private static GUIStyle s_BadgeStyle;
         public static bool ShouldDrawIconsNow => !EditorApplication.isPlaying || Settings.ShowIconsInPlayMode;
 
         public static void SetCustomIcon(Type componentType, Texture2D icon)
@@ -787,21 +792,72 @@ namespace BluWizard.Hierarchy
             return iconContent.image as Texture2D;
         }
 
-        private static PropertyInfo GetEnabledProperty(Type t)
-        {
-            if (s_EnabledPropByType.TryGetValue(t, out var prop)) return prop;
-            prop = t.GetProperty("enabled", BindingFlags.Instance | BindingFlags.Public);
-            if (prop != null && prop.PropertyType != typeof(bool)) prop = null;
-            s_EnabledPropByType[t] = prop;
-            return prop;
-        }
-
         private static string GetNicifiedTypeName(Type t)
         {
             if (s_NicifiedNameByType.TryGetValue(t, out var name)) return name;
             name = ObjectNames.NicifyVariableName(t.Name);
             s_NicifiedNameByType[t] = name;
             return name;
+        }
+
+        // Created on first use: EditorStyles is only safe to touch during GUI.
+        private static GUIStyle BadgeStyle
+        {
+            get
+            {
+                if (s_BadgeStyle == null)
+                {
+                    s_BadgeStyle = new GUIStyle(EditorStyles.miniLabel)
+                    {
+                        alignment = TextAnchor.MiddleLeft,
+                        fontStyle = FontStyle.Bold,
+                        padding = new RectOffset(1, 0, 0, 0),
+                        margin = new RectOffset(0, 0, 0, 0),
+                    };
+                }
+                return s_BadgeStyle;
+            }
+        }
+
+        private static string GetBadgeText(int extraCount)
+        {
+            if (extraCount >= s_BadgeTextCache.Length) return "+" + extraCount;
+            return s_BadgeTextCache[extraCount] ?? (s_BadgeTextCache[extraCount] = "+" + extraCount);
+        }
+
+        private static float PrepareBadge(int extraCount)
+        {
+            s_ScratchBadgeContent.text = GetBadgeText(extraCount);
+            return BadgeStyle.CalcSize(s_ScratchBadgeContent).x;
+        }
+
+        private static bool BuildGroups()
+        {
+            s_GroupFirstBuffer.Clear();
+            s_GroupExtraBuffer.Clear();
+            bool hasDuplicates = false;
+            int count = s_TypeBuffer.Count;
+
+            for (int i = 0; i < count; i++)
+            {
+                Type t = s_TypeBuffer[i];
+                int first = i;
+                for (int j = 0; j < i; j++)
+                {
+                    if (s_TypeBuffer[j] == t) { first = j; break; }
+                }
+
+                s_GroupFirstBuffer.Add(first);
+                s_GroupExtraBuffer.Add(0);
+
+                if (first != i)
+                {
+                    s_GroupExtraBuffer[first]++;
+                    hasDuplicates = true;
+                }
+            }
+
+            return hasDuplicates;
         }
 
         public static void Draw(GameObject go, Rect selectionRect, float toggleOffset, bool drawIconsNow)
@@ -823,16 +879,7 @@ namespace BluWizard.Hierarchy
 
             // Control Missing Scripts Process
             int missingCount;
-#if UNITY_2019_2_OR_NEWER
             missingCount = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
-#else
-            missingCount = 0;
-            var mbs = go.GetComponents<MonoBehaviour>();
-            for (int i = 0; i < mbs.Length; i++)
-            {
-                if (mbs[i] == null) missingCount++;
-            }
-#endif
 
             if (missingCount > 0)
             {
@@ -866,25 +913,75 @@ namespace BluWizard.Hierarchy
             bool showTransform = Settings.ShowTransformIcon;
 
             go.GetComponents(s_ComponentBuffer);
+
+            // Keep only components that get an icon, so grouping counts exactly what's shown.
+            s_TypeBuffer.Clear();
+            for (int i = 0; i < s_ComponentBuffer.Count; )
+            {
+                Component c = s_ComponentBuffer[i];
+                if (c == null
+                    || (!showHidden && (c.hideFlags & HideFlags.HideInInspector) != 0)
+                    || (c is Transform && !showTransform))
+                {
+                    s_ComponentBuffer.RemoveAt(i);
+                    continue;
+                }
+                s_TypeBuffer.Add(c.GetType());
+                i++;
+            }
+
             int count = s_ComponentBuffer.Count;
+            float slotStep = iconSize + 2;
+
+            // Group Duplicate Components: components of the same type collapse into one icon with a "+N" badge, placed where the first of them sits. Hovering or selecting the row slides them back out to their true positions. Expansion goes from 0 (collapsed) to 1 (expanded).
+            bool hasGroups = Settings.GroupDuplicateComponents && BuildGroups();
+            float expansion = hasGroups ? RowHover.Expansion(go, selectionRect, Selection.Contains(go)) : 1f;
+
+            // Collapsed layout: each group takes one slot plus its badge, and the rest of the group tucks behind its first icon.
+            if (hasGroups)
+            {
+                s_CollapsedXBuffer.Clear();
+                float x = currentX;
+                for (int i = 0; i < count; i++)
+                {
+                    int first = s_GroupFirstBuffer[i];
+                    if (first != i)
+                    {
+                        s_CollapsedXBuffer.Add(s_CollapsedXBuffer[first]);
+                        continue;
+                    }
+
+                    int extra = s_GroupExtraBuffer[i];
+                    float iconX = x - (extra > 0 ? PrepareBadge(extra) : 0f);
+                    s_CollapsedXBuffer.Add(iconX);
+                    x = iconX - slotStep;
+                }
+            }
 
             for (int ci = 0; ci < count; ci++)
             {
                 Component component = s_ComponentBuffer[ci];
+                Type componentType = s_TypeBuffer[ci];
 
-                if (component == null) continue;
+                // The first icon of a group with duplicates, or one of the duplicates folded behind it.
+                bool isGroupHead = hasGroups && s_GroupExtraBuffer[ci] > 0;
+                bool isFolded = hasGroups && s_GroupFirstBuffer[ci] != ci;
 
-                if (!showHidden && (component.hideFlags & HideFlags.HideInInspector) != 0) continue;
+                // Every icon slides between its collapsed position and its expanded (true) position.
+                float expandedX = currentX - ci * slotStep;
+                float x = hasGroups ? Mathf.Lerp(s_CollapsedXBuffer[ci], expandedX, expansion) : expandedX;
 
-                if (component is Transform && !showTransform) continue;
+                // Skip Icon if overlapping name
+                if (x < minX) continue;
 
-                // Fade Out & Skip Icon if overlapping name
-                if (currentX < minX) break;
-
+                // Fade Out near the name, and fade folded icons in as they slide out from behind their group.
                 float alpha = 1f;
-                if (currentX < fadeThreshold) alpha = Mathf.InverseLerp(minX, fadeThreshold, currentX);
+                if (x < fadeThreshold) alpha = Mathf.InverseLerp(minX, fadeThreshold, x);
+                if (isFolded) alpha *= expansion;
+                if (alpha <= 0f) continue;
 
-                Type componentType = component.GetType();
+                Rect iconRect = new Rect(x, selectionRect.y, iconSize, iconSize);
+
                 string tooltip = showTooltips ? GetNicifiedTypeName(componentType) : null;
 
                 // Fetch Helper and resolve Component Icons
@@ -896,48 +993,27 @@ namespace BluWizard.Hierarchy
                     icon = iconContent.image as Texture2D;
                 }
 
-                Rect iconRect = new Rect(currentX, selectionRect.y, iconSize, iconSize);
+                // Same check the Inspector uses for the checkbox in a component's header: -1 = no checkbox (e.g. scripts without Start/Update/OnEnable), 0 = disabled, 1 = enabled.
+                // Components without a checkbox can't be toggled and never look disabled.
+                int enabledState = EditorUtility.GetObjectEnabled(component);
+                bool canToggle = enabledState != -1;
+                bool isEnabled = enabledState != 0;
 
-                bool isEnabled = false;
-                bool canToggle = false;
+                float disabledFactor = enabledState == 0 ? 0.5f : 1f;
 
-                // Check for components that can be toggled and set the isEnabled flag
-                if (component is Behaviour behaviourComponent)
+                // Collapsed, a group only looks disabled when every component in it is disabled.
+                if (isGroupHead && expansion < 1f)
                 {
-                    isEnabled = behaviourComponent.enabled;
-                    canToggle = true;
-                }
-                else if (component is Renderer rendererComponent)
-                {
-                    isEnabled = rendererComponent.enabled;
-                    canToggle = true;
-                }
-                else
-                {
-                    var enabledProp = GetEnabledProperty(componentType);
-                    if (enabledProp != null)
+                    bool allDisabled = enabledState == 0;
+                    for (int j = ci + 1; allDisabled && j < count; j++)
                     {
-                        isEnabled = (bool)enabledProp.GetValue(component, null);
-                        canToggle = true;
+                        if (s_GroupFirstBuffer[j] == ci && EditorUtility.GetObjectEnabled(s_ComponentBuffer[j]) != 0)
+                            allDisabled = false;
                     }
+                    disabledFactor = Mathf.Lerp(allDisabled ? 0.5f : 1f, disabledFactor, expansion);
                 }
 
-                // Collider Component Toggle functionality
-                if (component is Collider colliderComponent)
-                {
-                    isEnabled = colliderComponent.enabled;
-                    canToggle = true;
-
-                    if (GUI.Button(iconRect, GUIContent.none, GUIStyle.none))
-                    {
-                        Undo.RecordObject(colliderComponent, "Toggle Collider");
-                        colliderComponent.enabled = !isEnabled;
-                        EditorUtility.SetDirty(colliderComponent);
-                    }
-                }
-
-                float disabledAlpha = (canToggle && !isEnabled) ? 0.5f : 1f;
-                float finalAlpha = disabledAlpha * alpha;
+                float finalAlpha = disabledFactor * alpha;
 
                 // Draw icon with a tooltip; use Label when not toggleable, Button when toggleable
                 Color prevColor = GUI.color;
@@ -946,21 +1022,15 @@ namespace BluWizard.Hierarchy
                 s_ScratchIconContent.image = icon;
                 s_ScratchIconContent.tooltip = tooltip;
 
-                if (canToggle)
+                // Grouped icons only become clickable once fully expanded, so a click lands on the icon it's aimed at.
+                bool clickable = canToggle && (expansion >= 1f || !(isGroupHead || isFolded));
+
+                if (clickable)
                 {
                     if (GUI.Button(iconRect, s_ScratchIconContent, GUIStyle.none))
                     {
                         Undo.RecordObject(component, "Toggle Component");
-                        bool newEnabled = !isEnabled;
-
-                        if (component is Behaviour bh) bh.enabled = newEnabled;
-                        else if (component is Renderer rn) rn.enabled = newEnabled;
-                        else
-                        {
-                            var enabledProp = GetEnabledProperty(componentType);
-                            if (enabledProp != null) enabledProp.SetValue(component, newEnabled, null);
-                        }
-
+                        EditorUtility.SetObjectEnabled(component, !isEnabled);
                         EditorUtility.SetDirty(component);
                     }
                 }
@@ -969,13 +1039,20 @@ namespace BluWizard.Hierarchy
                     GUI.Label(iconRect, s_ScratchIconContent, s_IconOnlyStyle);
                 }
 
-                GUI.color = prevColor;
+                // The "+N" badge rides along with its icon and fades out during the first half of the slide.
+                float badgeAlpha = isGroupHead ? Mathf.Clamp01(1f - expansion * 2f) : 0f;
+                if (badgeAlpha > 0f)
+                {
+                    float badgeWidth = PrepareBadge(s_GroupExtraBuffer[ci]);
+                    GUI.color = new Color(prevColor.r, prevColor.g, prevColor.b, finalAlpha * badgeAlpha);
+                    GUI.Label(new Rect(iconRect.xMax, selectionRect.y, badgeWidth, iconSize), s_ScratchBadgeContent, BadgeStyle);
+                }
 
-                // Adjust currentX for next icon
-                currentX -= iconSize + 2;
+                GUI.color = prevColor;
             }
 
             s_ComponentBuffer.Clear();
+            s_TypeBuffer.Clear();
         }
     }
 }

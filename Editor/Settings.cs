@@ -14,6 +14,7 @@ namespace BluWizard.Hierarchy
         private const string ShowIconsInPlayModeKey = "BluHierarchy_ShowIconsInPlayMode";
         private const string ShowRelationshipLinesKey = "BluHierarchy_ShowRelationshipLines";
         private const string ShowAlternateRowsKey = "BluHierarchy_ShowAlternateRows";
+        private const string GroupDuplicateComponentsKey = "BluHierarchy_GroupDuplicateComponents";
 
         public static bool ShowTransformIcon
         {
@@ -75,6 +76,12 @@ namespace BluWizard.Hierarchy
             set => EditorPrefs.SetBool(ShowAlternateRowsKey, value);
         }
 
+        public static bool GroupDuplicateComponents
+        {
+            get => EditorPrefs.GetBool(GroupDuplicateComponentsKey, true);
+            set => EditorPrefs.SetBool(GroupDuplicateComponentsKey, value);
+        }
+
         public static void ResetToDefaults(bool repaint = true)
         {
             string[] keys =
@@ -89,6 +96,7 @@ namespace BluWizard.Hierarchy
                 ShowIconsInPlayModeKey,
                 ShowRelationshipLinesKey,
                 ShowAlternateRowsKey,
+                GroupDuplicateComponentsKey,
             };
 
             foreach (var k in keys) EditorPrefs.DeleteKey(k);

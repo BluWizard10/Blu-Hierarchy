@@ -16,6 +16,7 @@ namespace BluWizard.Hierarchy
         private const int PRI_RelationshipLines = 35;
         private const int PRI_AlternateRowColors = 37;
         private const int PRI_HiddenComponents = 40;
+        private const int PRI_GroupDuplicates = 45;
         private const int PRI_Tooltips = 50;
         private const int PRI_DragToToggle = 60;
         private const int PRI_PlayModeIcons = 70;
@@ -98,6 +99,20 @@ namespace BluWizard.Hierarchy
             return true;
         }
 
+        // Group Duplicate Components Toggle
+        [MenuItem(Root + "Group Duplicate Components", false, PRI_GroupDuplicates)]
+        private static void M_GroupDuplicateComponents()
+        {
+            Toggle(() => Settings.GroupDuplicateComponents, v => Settings.GroupDuplicateComponents = v, Root + "Group Duplicate Components");
+            if (!Settings.GroupDuplicateComponents) RowHover.Release();
+        }
+        [MenuItem(Root + "Group Duplicate Components", true)]
+        private static bool V_GroupDuplicateComponents()
+        {
+            Menu.SetChecked(Root + "Group Duplicate Components", Settings.GroupDuplicateComponents);
+            return true;
+        }
+
         // Tooltips Toggle
         [MenuItem(Root + "Show Tooltips", false, PRI_Tooltips)]
         private static void M_ShowTooltips() => Toggle(() => Settings.ShowTooltips, v => Settings.ShowTooltips = v, Root + "Show Tooltips");
@@ -143,6 +158,7 @@ namespace BluWizard.Hierarchy
                 V_ShowRelationshipLines();
                 V_AlternateRows();
                 V_ShowHiddenComponents();
+                V_GroupDuplicateComponents();
                 V_ShowTooltips();
                 V_EnableDragToToggle();
                 V_ShowIconsInPlayMode();
