@@ -106,7 +106,7 @@ jobs:
 
       - name: Trigger VPM Listing Rebuild
         env:
-          GH_TOKEN: ${{ secrets.VPM_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.VPM_DEPLOY }}
         run: |
           gh workflow run build-listing.yml \
             --repo BluWizard10/VPM \
