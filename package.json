@@ -5,6 +5,7 @@
   "unity": "2021.3",
   "description": "Blu's personal editor enhancement system that introduces an improved Hierarchy look for Unity, tailored made for VRChat Creators.",
   "changelogUrl": "https://github.com/BluWizard10/Blu-Hierarchy/blob/main/CHANGELOG.md",
+  "documentationUrl": "https://bluwizard.net/docs/hierarchy",
   "gitDependencies": {},
   "vpmDependencies": {},
   "author": {
