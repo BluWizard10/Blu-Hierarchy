@@ -1,3 +1,6 @@
+# [1.15.1]
+- Reverted changed VRC-specific component icons back to the blue-colored versions.
+
 # [1.15.0]
 - **Added Duplicate Component Grouping**
   - When a GameObject has more than one Component of the same type, they now collapse into a single icon with a count showing how many more there are.
