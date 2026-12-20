@@ -1,3 +1,7 @@
+# [1.15.2]
+- VRCFury Components actually has a logo now!
+  - Logo was fetched from the favicon on VRCFury's updated official website, `vrcfury.com`.
+
 # [1.15.1]
 - Reverted changed VRC-specific component icons back to the blue-colored versions.
 
