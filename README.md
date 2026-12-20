@@ -4,7 +4,7 @@ My own personal editor enhancement system that introduces an improved Hierarchy 
 
 Compared to other systems, this one is intended to match the Editor UI without being too distracting. Less is more, is how I would best put it.
 
-![Demo Image](/Resources/Images/Unity_9DYiJIkoWg.png)
+![Demo Image](/Resources/Images/Unity_OhcJ3zb7va.png)
 
 # [📦 Add Enhanced Hierarchy System to Creator Companion](https://vpm.bluwizard.net/)
 
